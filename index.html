@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1220" />
+    <meta name="color-scheme" content="dark" />
+    <title>Hall Effect Counter</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="app-header__title">
+        <h1>Hall Effect Counter</h1>
+        <p class="muted">Live hall-effect edge counting over Web Bluetooth (SPDMTR)</p>
+      </div>
+      <span id="statusBadge" class="badge badge--idle">Idle</span>
+    </header>
+
+    <!-- Shown only when the environment cannot run Web Bluetooth. -->
+    <div id="unsupportedBanner" class="banner banner--error" hidden role="alert">
+      <strong>Web Bluetooth is not available here.</strong>
+      <p id="unsupportedDetail"></p>
+    </div>
+
+    <main class="layout">
+      <!-- Connection -------------------------------------------------- -->
+      <section class="card" aria-labelledby="connTitle">
+        <h2 id="connTitle">Connection</h2>
+        <div class="row row--wrap">
+          <button id="btnConnect" class="btn btn--primary">Connect</button>
+          <button id="btnDisconnect" class="btn" disabled>Disconnect</button>
+          <label class="switch">
+            <input type="checkbox" id="autoReconnect" />
+            <span>Auto-reconnect</span>
+          </label>
+        </div>
+        <dl class="kv">
+          <dt>Device</dt>
+          <dd id="devName">—</dd>
+          <dt>Transport</dt>
+          <dd id="transportLabel">—</dd>
+          <dt>Poll interval</dt>
+          <dd>
+            <span id="pollWrap">
+              <input type="number" id="pollInterval" min="50" max="5000" step="50" value="200" />
+              <span class="muted">ms (fallback only)</span>
+            </span>
+          </dd>
+        </dl>
+      </section>
+
+      <!-- Live readout ------------------------------------------------- -->
+      <section class="card card--readout" aria-labelledby="readoutTitle">
+        <h2 id="readoutTitle">Live reading</h2>
+        <div class="readout">
+          <span class="readout__pair">
+            <span id="mainValue" class="readout__value">--</span>
+            <span id="mainUnit" class="readout__unit">edge/100ms</span>
+          </span>
+          <span class="readout__pair">
+            <span id="mainValueSec" class="readout__value">--</span>
+            <span id="mainUnitSec" class="readout__unit">edge/s</span>
+          </span>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <span class="metric__label">Raw count</span>
+            <span id="rawCount" class="metric__value">--</span>
+          </div>
+          <div class="metric">
+            <span class="metric__label">Samples</span>
+            <span id="sampleCount" class="metric__value">0</span>
+          </div>
+          <div class="metric">
+            <span class="metric__label">Updated</span>
+            <span id="lastUpdate" class="metric__value">--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chart -------------------------------------------------------- -->
+      <section class="card card--chart" aria-labelledby="chartTitle">
+        <div class="card__head">
+          <h2 id="chartTitle">Time series</h2>
+          <div class="row row--wrap">
+            <label class="field">
+              <span>Mode</span>
+              <select id="chartMode">
+                <option value="rate" selected>Rate / 100ms</option>
+                <option value="value">Value</option>
+                <option value="delta">Delta / sample</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Window</span>
+              <select id="windowSize">
+                <option value="100">100</option>
+                <option value="300" selected>300</option>
+                <option value="1000">1000</option>
+                <option value="3000">3000</option>
+              </select>
+            </label>
+            <label class="switch">
+              <input type="checkbox" id="yAuto" checked />
+              <span>Auto Y</span>
+            </label>
+            <label class="field field--narrow">
+              <span>Y min</span>
+              <input type="number" id="yMin" value="0" disabled />
+            </label>
+            <label class="field field--narrow">
+              <span>Y max</span>
+              <input type="number" id="yMax" value="100" disabled />
+            </label>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chartCanvas"></canvas>
+          <div id="chartEmpty" class="chart-empty">Waiting for data…</div>
+        </div>
+      </section>
+
+      <!-- Controls ----------------------------------------------------- -->
+      <section class="card" aria-labelledby="ctrlTitle">
+        <h2 id="ctrlTitle">Controls</h2>
+        <div class="row row--wrap">
+          <label class="field">
+            <span>Unit</span>
+            <select id="unitSelect">
+              <option value="counts" selected>Counts (edges)</option>
+              <option value="rev">Revolutions</option>
+              <option value="deg">Degrees</option>
+            </select>
+          </label>
+          <label class="field field--narrow">
+            <span>Pulses / rev</span>
+            <input type="number" id="pprInput" min="1" step="1" value="1" />
+          </label>
+        </div>
+        <div class="row row--wrap">
+          <button id="btnLogToggle" class="btn" aria-pressed="false">Start logging</button>
+          <button id="btnDownloadCSV" class="btn" disabled>Download CSV</button>
+          <button id="btnClearLog" class="btn" disabled>Clear log</button>
+          <button id="btnLocalFiles" class="btn">Local files</button>
+        </div>
+        <div class="row row--wrap">
+          <button id="btnZero" class="btn btn--warn" disabled>Zero count (device)</button>
+          <button id="btnResetView" class="btn">Reset view</button>
+        </div>
+        <p id="logSummary" class="muted">No samples logged.</p>
+        <div id="localFilesList" class="localfiles" hidden></div>
+      </section>
+
+      <!-- Console ------------------------------------------------------ -->
+      <section class="card card--console" aria-labelledby="logTitle">
+        <div class="card__head">
+          <h2 id="logTitle">Activity</h2>
+          <button id="btnClearConsole" class="btn btn--ghost">Clear</button>
+        </div>
+        <ul id="logBox" class="console" aria-live="polite"></ul>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <small class="muted">
+        Web Bluetooth requires a secure context (HTTPS or <code>localhost</code>) and a
+        Chromium browser such as Chrome for Android or Samsung Internet. Android System
+        WebView does not expose the Web Bluetooth API.
+      </small>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
